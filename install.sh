@@ -7,6 +7,7 @@ REPO_BRANCH="main"
 TARBALL_URL="https://github.com/${REPO_OWNER}/${REPO_NAME}/archive/refs/heads/${REPO_BRANCH}.tar.gz"
 
 USE_LINK=0           # 1 to symlink when running from local repo
+FORCE=0              # 1 to overwrite even when already at latest version
 ACTION=""            # "" | all | install | uninstall | clean
 HARNESSES=""         # space-separated: claude gemini codex cursor agents
 CUSTOM_TARGET=""
@@ -47,7 +48,9 @@ Harness options (can be combined):
 
 Mode options:
   --link              Symlink instead of copy (local repo execution only)
+  -f, --force         Overwrite even if already at latest version
   -a, --all           Install/update all active skills non-interactively
+  --reinstall         Force reinstall specified skills (or all if none specified)
   -u, --uninstall     Uninstall specified skills (or all if none specified)
   --clean             Remove deprecated/removed pp-* skills from target
   -h, --help          Show this help message
@@ -253,6 +256,29 @@ install_one_skill() {
   fi
 }
 
+ensure_skill_installed() {
+  _skill="$1"
+  _target="$2"
+  _src_md="${SKILLS_DIR}/${_skill}/SKILL.md"
+  _dst_md="${_target}/${_skill}/SKILL.md"
+
+  if [ ! -f "$_src_md" ]; then
+    err "Skill not found in repository: ${_skill}"
+    return 1
+  fi
+
+  if [ "$FORCE" -eq 0 ] && [ "$USE_LINK" -eq 0 ] && [ -f "$_dst_md" ]; then
+    _lver="$(get_skill_version "$_dst_md")"
+    _rver="$(get_skill_version "$_src_md")"
+    if [ "$_lver" = "$_rver" ]; then
+      log "  [up-to-date] ${_skill} (v${_lver})"
+      return 0
+    fi
+  fi
+
+  install_one_skill "$_skill" "$_target"
+}
+
 uninstall_one_skill() {
   _skill="$1"
   _target="$2"
@@ -341,6 +367,20 @@ select_harness_interactive() {
   done
 }
 
+pick_by_index() {
+  _idx_target="$1"
+  _list="$2"
+  _i=0
+  for _item in $_list; do
+    _i=$((_i + 1))
+    if [ "$_i" = "$_idx_target" ]; then
+      printf '%s' "$_item"
+      return 0
+    fi
+  done
+  return 1
+}
+
 interactive_manage_target() {
   _target="$1"
   _label="$2"
@@ -376,7 +416,7 @@ interactive_manage_target() {
 
     log ""
     log "Actions: [number(s)] toggle install/update/remove | [a] install/update all"
-    log "         [c] clean deprecated/removed | [u] uninstall all | [q] done"
+    log "         [r [num...]] reinstall all or specific | [c] clean deprecated/removed | [u] uninstall all | [q] done"
     prompt_read _act "Select: " || break
 
     case "$_act" in
@@ -386,8 +426,30 @@ interactive_manage_target() {
       a|A)
         for _s in $_repo_skills; do
           if ! is_skill_deprecated "${SKILLS_DIR}/${_s}/SKILL.md"; then
+            ensure_skill_installed "$_s" "$_target"
+          fi
+        done
+        ;;
+      r|R)
+        for _s in $_repo_skills; do
+          if ! is_skill_deprecated "${SKILLS_DIR}/${_s}/SKILL.md"; then
             install_one_skill "$_s" "$_target"
           fi
+        done
+        ;;
+      r\ *|R\ *)
+        for _num in ${_act#?}; do
+          _picked="$(pick_by_index "$_num" "$_menu_items" || true)"
+          _picked_kind="$(pick_by_index "$_num" "$_menu_kinds" || true)"
+          if [ -z "$_picked" ]; then
+            err "Invalid number: $_num"
+            continue
+          fi
+          if [ "$_picked_kind" = "orphan" ]; then
+            err "${_picked} is removed from repository and cannot be reinstalled."
+            continue
+          fi
+          install_one_skill "$_picked" "$_target"
         done
         ;;
       c|C)
@@ -415,24 +477,8 @@ interactive_manage_target() {
         ;;
       *)
         for _num in $_act; do
-          _i=0
-          _picked=""
-          _picked_kind=""
-          for _item in $_menu_items; do
-            _i=$((_i + 1))
-            if [ "$_i" = "$_num" ]; then
-              _picked="$_item"
-              break
-            fi
-          done
-          _i=0
-          for _k in $_menu_kinds; do
-            _i=$((_i + 1))
-            if [ "$_i" = "$_num" ]; then
-              _picked_kind="$_k"
-              break
-            fi
-          done
+          _picked="$(pick_by_index "$_num" "$_menu_items" || true)"
+          _picked_kind="$(pick_by_index "$_num" "$_menu_kinds" || true)"
 
           if [ -z "$_picked" ]; then
             err "Invalid number: $_num"
@@ -484,7 +530,9 @@ while [ $# -gt 0 ]; do
       CUSTOM_TARGET="$1"
       ;;
     --link)      USE_LINK=1 ;;
+    -f|--force)  FORCE=1 ;;
     -a|--all)    ACTION="all" ;;
+    --reinstall) ACTION="reinstall"; FORCE=1 ;;
     -u|--uninstall) ACTION="uninstall" ;;
     --clean)     ACTION="clean" ;;
     -h|--help)   usage; exit 0 ;;
@@ -556,13 +604,27 @@ for _entry in $TARGET_LIST; do
     all)
       for _s in $(list_repo_skills); do
         if ! is_skill_deprecated "${SKILLS_DIR}/${_s}/SKILL.md"; then
-          install_one_skill "$_s" "$_dir"
+          ensure_skill_installed "$_s" "$_dir"
         fi
       done
       ;;
+    reinstall)
+      _targets="$SELECTED_SKILLS"
+      if [ -z "$_targets" ]; then
+        for _s in $(list_repo_skills); do
+          if ! is_skill_deprecated "${SKILLS_DIR}/${_s}/SKILL.md"; then
+            install_one_skill "$_s" "$_dir"
+          fi
+        done
+      else
+        for _s in $_targets; do
+          install_one_skill "$_s" "$_dir"
+        done
+      fi
+      ;;
     install)
       for _s in $SELECTED_SKILLS; do
-        install_one_skill "$_s" "$_dir"
+        ensure_skill_installed "$_s" "$_dir"
       done
       ;;
     uninstall)
