@@ -1,12 +1,7 @@
 ---
 name: pp-plan
-version: 0.1.0
+version: 0.1.1
 description: pp-specify와 pp-architect 스킬을 조합하여 기획부터 설계까지 수행한다.
-interaction: true
-inputs:
-  - name: 이름 (프로젝트/피처 식별자)
-  - name: 모호성 최대 허용치
-    optional: true
 ---
 
 # pp-plan

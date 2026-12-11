@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | [`pp-specify`](./skills/pp-specify/README.md) | `0.1.0` | 모호한 요구사항을 소크라틱 인터뷰로 명확화하고 `specs/`에 기록 |
 | [`pp-architect`](./skills/pp-architect/README.md) | `0.1.0` | 확정된 spec을 기반으로 구현 설계 및 실현 가능성을 검증하여 `designs/`에 기록 |
-| [`pp-plan`](./skills/pp-plan/README.md) | `0.1.0` | `pp-specify`와 `pp-architect`를 조합해 기획부터 설계까지 일괄 수행 |
+| [`pp-plan`](./skills/pp-plan/README.md) | `0.1.1` | `pp-specify`와 `pp-architect`를 조합해 기획부터 설계까지 일괄 수행 |
 
 ## 설치 및 관리
 
