@@ -50,7 +50,6 @@ Mode options:
   --link              Symlink instead of copy (local repo execution only)
   -f, --force         Overwrite even if already at latest version
   -a, --all           Install/update all active skills non-interactively
-  --reinstall         Force reinstall specified skills (or all if none specified)
   -u, --uninstall     Uninstall specified skills (or all if none specified)
   --clean             Remove deprecated/removed pp-* skills from target
   -h, --help          Show this help message
@@ -389,9 +388,12 @@ interactive_manage_target() {
     _repo_skills="$(list_repo_skills)"
     _orphaned_skills="$(list_orphaned_skills "$_target")"
 
+    _force_label="OFF"
+    [ "$FORCE" -eq 1 ] && _force_label="ON"
+
     log ""
     log "=================================================="
-    log "Target: ${_label} (${_target})"
+    log "Target: ${_label} (${_target}) | Force: ${_force_label}"
     log "=================================================="
 
     _idx=0
@@ -415,8 +417,8 @@ interactive_manage_target() {
     done
 
     log ""
-    log "Actions: [number(s)] toggle install/update/remove | [a] install/update all"
-    log "         [r [num...]] reinstall all or specific | [c] clean deprecated/removed | [u] uninstall all | [q] done"
+    log "Actions: [number(s)] toggle (reinstall if Force ON) | [a] install/update all"
+    log "         [f] toggle force mode | [c] clean deprecated/removed | [u] uninstall all | [q] done"
     prompt_read _act "Select: " || break
 
     case "$_act" in
@@ -430,27 +432,12 @@ interactive_manage_target() {
           fi
         done
         ;;
-      r|R)
-        for _s in $_repo_skills; do
-          if ! is_skill_deprecated "${SKILLS_DIR}/${_s}/SKILL.md"; then
-            install_one_skill "$_s" "$_target"
-          fi
-        done
-        ;;
-      r\ *|R\ *)
-        for _num in ${_act#?}; do
-          _picked="$(pick_by_index "$_num" "$_menu_items" || true)"
-          _picked_kind="$(pick_by_index "$_num" "$_menu_kinds" || true)"
-          if [ -z "$_picked" ]; then
-            err "Invalid number: $_num"
-            continue
-          fi
-          if [ "$_picked_kind" = "orphan" ]; then
-            err "${_picked} is removed from repository and cannot be reinstalled."
-            continue
-          fi
-          install_one_skill "$_picked" "$_target"
-        done
+      f|F)
+        if [ "$FORCE" -eq 1 ]; then
+          FORCE=0
+        else
+          FORCE=1
+        fi
         ;;
       c|C)
         _cleaned=0
@@ -492,6 +479,8 @@ interactive_manage_target() {
             _dst_md="${_target}/${_picked}/SKILL.md"
             if is_skill_deprecated "$_src_md"; then
               uninstall_one_skill "$_picked" "$_target"
+            elif [ "$FORCE" -eq 1 ]; then
+              install_one_skill "$_picked" "$_target"
             elif [ -f "$_dst_md" ]; then
               _lver="$(get_skill_version "$_dst_md")"
               _rver="$(get_skill_version "$_src_md")"
@@ -532,7 +521,6 @@ while [ $# -gt 0 ]; do
     --link)      USE_LINK=1 ;;
     -f|--force)  FORCE=1 ;;
     -a|--all)    ACTION="all" ;;
-    --reinstall) ACTION="reinstall"; FORCE=1 ;;
     -u|--uninstall) ACTION="uninstall" ;;
     --clean)     ACTION="clean" ;;
     -h|--help)   usage; exit 0 ;;
@@ -607,20 +595,6 @@ for _entry in $TARGET_LIST; do
           ensure_skill_installed "$_s" "$_dir"
         fi
       done
-      ;;
-    reinstall)
-      _targets="$SELECTED_SKILLS"
-      if [ -z "$_targets" ]; then
-        for _s in $(list_repo_skills); do
-          if ! is_skill_deprecated "${SKILLS_DIR}/${_s}/SKILL.md"; then
-            install_one_skill "$_s" "$_dir"
-          fi
-        done
-      else
-        for _s in $_targets; do
-          install_one_skill "$_s" "$_dir"
-        done
-      fi
       ;;
     install)
       for _s in $SELECTED_SKILLS; do
